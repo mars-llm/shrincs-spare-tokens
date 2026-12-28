@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run unit tests
+        run: python3 -W error::ResourceWarning -m unittest discover -s tests -v
+      - name: Verify CLI help and summary mode
+        run: |
+          python3 skills/shrincs-spare-tokens/scripts/spare_tokens.py --help
+          TMP_CFG=$(mktemp)
+          trap 'rm -f "$TMP_CFG"' EXIT
+          SHRINCS_SPARE_TOKENS_CONFIG="$TMP_CFG" python3 skills/shrincs-spare-tokens/scripts/spare_tokens.py init
+          SHRINCS_SPARE_TOKENS_CONFIG="$TMP_CFG" python3 skills/shrincs-spare-tokens/scripts/spare_tokens.py check --minutes-left 22 --window-remaining 24 --weekly-remaining 310 --dry-run --format summary
+      - name: Anti-cliche prose check
+        run: |
+          if grep -rniE '\b(seamless|seamlessly|robust|revolutionary|future-proof|rock-solid|cutting-edge|game-changer|in today'\''s landscape|delve|leverage)\b' . --include='*.md'; then
+            echo "Banned cliche found" >&2
+            exit 1
+          fi

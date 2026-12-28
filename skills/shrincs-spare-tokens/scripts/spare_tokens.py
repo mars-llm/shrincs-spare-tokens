@@ -8,6 +8,7 @@ import math
 import os
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -86,14 +87,22 @@ def validate_preferences(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def load_preferences(path: Path) -> dict[str, Any]:
+    if path.is_symlink():
+        raise ValueError(f"Refusing symlink preference path: {path}")
     raw = json.loads(path.read_text(encoding="utf-8"))
     return validate_preferences(raw)
 
 
 def save_preferences(path: Path, prefs: dict[str, Any]) -> None:
+    if path.is_symlink():
+        raise ValueError(f"Refusing symlink preference path: {path}")
     clean = validate_preferences(prefs)
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.parent.name == "shrincs-spare-tokens":
+        os.chmod(path.parent, 0o700)
     tmp = path.with_suffix(".tmp")
+    if tmp.is_symlink():
+        raise ValueError(f"Refusing symlink temp preference path: {tmp}")
     tmp.write_text(json.dumps(clean, indent=2) + "\n", encoding="utf-8")
     os.chmod(tmp, 0o600)
     os.replace(tmp, path)
@@ -179,6 +188,18 @@ def evaluate_budget(
 
 def fetch_shrincs_status(url: str = DEFAULT_STATUS_URL, timeout: int = 10) -> dict[str, Any]:
     """Perform a read-only GET against shrincs.review/api/v1/status with no credentials."""
+    parsed = urllib.parse.urlparse(url)
+    is_local_http = parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost")
+    if not parsed.netloc or (parsed.scheme != "https" and not is_local_http):
+        return {
+            "ok": False,
+            "http": 0,
+            "mode": "invalid_url",
+            "error": "status URL must use https (or localhost http for tests)",
+            "protocol_version": "",
+            "protocol_sha256": "",
+            "pauses_count": 0,
+        }
     req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "shrincs-spare-tokens/1.0"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -299,7 +320,11 @@ def cmd_check(args: argparse.Namespace) -> int:
             result["decision"] = "SKIP"
             result["reason"] = f"shrincs_mode_{live.get('mode')}"
         elif pinned and live.get("protocol_version") and live.get("protocol_version") != pinned:
-            result["protocol_warning"] = f"live={live['protocol_version']} pinned={pinned}"
+            if args.allow_protocol_drift:
+                result["protocol_warning"] = f"live={live['protocol_version']} pinned={pinned}"
+            else:
+                result["decision"] = "SKIP"
+                result["reason"] = f"protocol_mismatch_{live['protocol_version']}_vs_{pinned}"
     result["dry_run"] = bool(args.dry_run or prefs["dry_run_default"])
     if args.format == "summary":
         print(format_summary(result, pinned_protocol=prefs["pinned_protocol_version"]))
@@ -341,6 +366,7 @@ def build_parser() -> argparse.ArgumentParser:
     pc.add_argument("--check-live", action="store_true")
     pc.add_argument("--status-url", default=DEFAULT_STATUS_URL)
     pc.add_argument("--dry-run", action="store_true")
+    pc.add_argument("--allow-protocol-drift", action="store_true")
     pc.add_argument("--format", choices=("json", "summary"), default="json")
     pc.set_defaults(func=cmd_check)
     return p

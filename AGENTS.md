@@ -10,6 +10,8 @@ Provide a portable Agent Skill (`skills/shrincs-spare-tokens/`) and zero-depende
 
 ```text
 .
+├── .github/workflows/
+│   └── ci.yml
 ├── AGENTS.md
 ├── LICENSE
 ├── README.md
@@ -58,7 +60,7 @@ Zero external dependencies (Python 3.10+ stdlib only).
 - **`status`**: Show local config state; add `--check-live` to probe `https://shrincs.review/api/v1/status`.
 - **`check`**: Evaluate gate.
   - Required flags: `--minutes-left`, `--window-remaining`.
-  - Optional flags: `--weekly-remaining`, `--check-live`, `--status-url`, `--dry-run`, `--format json|summary` (default `json`).
+  - Optional flags: `--weekly-remaining`, `--check-live`, `--status-url` (HTTPS only; `localhost` HTTP allowed for tests), `--dry-run`, `--allow-protocol-drift`, `--format json|summary` (default `json`).
 
 ### Environment Variables
 

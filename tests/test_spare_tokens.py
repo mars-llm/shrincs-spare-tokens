@@ -179,6 +179,65 @@ class SpareTokensTests(unittest.TestCase):
             self.assertEqual(rc_skip, spare_tokens.EXIT_SKIP)
             self.assertTrue(buf.getvalue().startswith("DECISION: SKIP (weekly_reserve_protected)\n"))
 
+    def test_protocol_mismatch_fails_closed_unless_allowed(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            cfg = Path(td) / "preferences.json"
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(spare_tokens.main(["--config", str(cfg), "init", "--protocol-version", "0.3.12"]), 0)
+            drift_resp = _FakeHttpResponse(200, {"mode": "normal", "protocol": {"version": "0.3.13", "sha256": "b" * 64}})
+            buf = io.StringIO()
+            with mock.patch.object(spare_tokens.urllib.request, "urlopen", return_value=drift_resp), redirect_stdout(buf):
+                rc = spare_tokens.main([
+                    "--config", str(cfg), "check",
+                    "--minutes-left", "22", "--window-remaining", "24", "--weekly-remaining", "310",
+                    "--check-live",
+                ])
+            self.assertEqual(rc, spare_tokens.EXIT_SKIP)
+            self.assertEqual(json.loads(buf.getvalue())["reason"], "protocol_mismatch_0.3.13_vs_0.3.12")
+
+            drift_resp2 = _FakeHttpResponse(200, {"mode": "normal", "protocol": {"version": "0.3.13", "sha256": "b" * 64}})
+            buf.seek(0)
+            buf.truncate()
+            with mock.patch.object(spare_tokens.urllib.request, "urlopen", return_value=drift_resp2), redirect_stdout(buf):
+                rc2 = spare_tokens.main([
+                    "--config", str(cfg), "check",
+                    "--minutes-left", "22", "--window-remaining", "24", "--weekly-remaining", "310",
+                    "--check-live", "--allow-protocol-drift",
+                ])
+            self.assertEqual(rc2, spare_tokens.EXIT_RUN)
+            self.assertIn("protocol_warning", json.loads(buf.getvalue()))
+
+    def test_rejects_symlink_config_and_unsafe_status_urls(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            real_cfg = Path(td) / "real.json"
+            real_cfg.write_text("{}", encoding="utf-8")
+            link_cfg = Path(td) / "link.json"
+            link_cfg.symlink_to(real_cfg)
+            with self.assertRaises(ValueError):
+                spare_tokens.load_preferences(link_cfg)
+            with self.assertRaises(ValueError):
+                spare_tokens.save_preferences(link_cfg, self._prefs())
+
+        self.assertEqual(spare_tokens.fetch_shrincs_status("file:///etc/passwd")["mode"], "invalid_url")
+        self.assertEqual(spare_tokens.fetch_shrincs_status("http://shrincs.review/api/v1/status")["mode"], "invalid_url")
+
+    def test_live_default_and_dry_run_override(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            cfg = Path(td) / "preferences.json"
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(spare_tokens.main(["--config", str(cfg), "init", "--live-default"]), 0)
+            self.assertFalse(spare_tokens.load_preferences(cfg)["dry_run_default"])
+
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = spare_tokens.main([
+                    "--config", str(cfg), "check",
+                    "--minutes-left", "22", "--window-remaining", "24", "--weekly-remaining", "310",
+                    "--dry-run",
+                ])
+            self.assertEqual(rc, spare_tokens.EXIT_RUN)
+            self.assertTrue(json.loads(buf.getvalue())["dry_run"])
+
 
 if __name__ == "__main__":
     unittest.main()
