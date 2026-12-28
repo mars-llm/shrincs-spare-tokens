@@ -1,0 +1,9 @@
+.state/
+.tty0.json
+.env
+.env.*
+!.env.example
+preferences.json
+__pycache__/
+*.py[cod]
+.DS_Store

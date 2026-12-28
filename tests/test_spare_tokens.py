@@ -1,0 +1,147 @@
+"""Unit tests for the shrincs-spare-tokens budget gate and preference store."""
+from __future__ import annotations
+
+import importlib.util
+import io
+import json
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+_SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "shrincs-spare-tokens" / "scripts" / "spare_tokens.py"
+_SPEC = importlib.util.spec_from_file_location("spare_tokens", _SCRIPT)
+assert _SPEC and _SPEC.loader
+spare_tokens = importlib.util.module_from_spec(_SPEC)
+sys.modules["spare_tokens"] = spare_tokens
+_SPEC.loader.exec_module(spare_tokens)
+
+
+class _FakeHttpResponse:
+    def __init__(self, status: int, body: dict) -> None:
+        self.status = status
+        self._raw = json.dumps(body).encode("utf-8")
+
+    def read(self, _n: int = -1) -> bytes:
+        return self._raw
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_a):
+        return False
+
+
+class SpareTokensTests(unittest.TestCase):
+    def _prefs(self, **overrides) -> dict:
+        base = {
+            "window_hours": 5,
+            "trigger_minutes_before_reset": 30,
+            "unit": "credits",
+            "window_limit": 100.0,
+            "window_buffer_pct": 10.0,
+            "weekly_limit": 1000.0,
+            "weekly_reserve_pct": 20.0,
+            "min_task_budget": 5.0,
+            "task_strategy": "reviews_first",
+            "max_tasks_per_window": 1,
+            "pinned_protocol_version": "0.3.12",
+            "dry_run_default": True,
+        }
+        base.update(overrides)
+        return spare_tokens.validate_preferences(base)
+
+    def test_run_when_in_final_window_and_both_buffers_respected(self) -> None:
+        res = spare_tokens.evaluate_budget(self._prefs(), minutes_left=22, window_remaining=24, weekly_remaining=310)
+        self.assertEqual(res["decision"], "RUN")
+        self.assertEqual(res["usable_5h"], 14.0)
+        self.assertEqual(res["usable_weekly"], 110.0)
+        self.assertEqual(res["spendable"], 14.0)
+        self.assertTrue(res["protected_buffers_untouched"])
+
+    def test_skip_outside_trigger_window(self) -> None:
+        res = spare_tokens.evaluate_budget(self._prefs(), minutes_left=45, window_remaining=50, weekly_remaining=500)
+        self.assertEqual(res["decision"], "SKIP")
+        self.assertEqual(res["reason"], "window_not_in_final_30m")
+
+    def test_skip_protects_weekly_reserve(self) -> None:
+        res = spare_tokens.evaluate_budget(self._prefs(), minutes_left=20, window_remaining=40, weekly_remaining=202)
+        self.assertEqual(res["decision"], "SKIP")
+        self.assertEqual(res["reason"], "weekly_reserve_protected")
+        self.assertEqual(res["usable_weekly"], 2.0)
+
+    def test_skip_protects_5h_buffer(self) -> None:
+        res = spare_tokens.evaluate_budget(self._prefs(), minutes_left=15, window_remaining=12, weekly_remaining=600)
+        self.assertEqual(res["decision"], "SKIP")
+        self.assertEqual(res["reason"], "window_buffer_protected")
+        self.assertEqual(res["usable_5h"], 2.0)
+
+    def test_skip_when_weekly_remaining_missing(self) -> None:
+        res = spare_tokens.evaluate_budget(self._prefs(), minutes_left=15, window_remaining=40, weekly_remaining=None)
+        self.assertEqual(res["decision"], "SKIP")
+        self.assertEqual(res["reason"], "missing_weekly_remaining")
+
+    def test_no_weekly_limit_uses_5h_surplus_only(self) -> None:
+        res = spare_tokens.evaluate_budget(self._prefs(weekly_limit=None), minutes_left=15, window_remaining=20)
+        self.assertEqual(res["decision"], "RUN")
+        self.assertEqual(res["spendable"], 10.0)
+
+    def test_rejects_secret_keys_and_bad_values(self) -> None:
+        with self.assertRaises(ValueError):
+            spare_tokens.validate_preferences({"api_key": "nope"})
+        with self.assertRaises(ValueError):
+            spare_tokens.validate_preferences({"weekly_reserve_pct": 120})
+        with self.assertRaises(ValueError):
+            spare_tokens.validate_preferences({"window_limit": float("nan")})
+
+    def test_cli_init_status_and_live_check(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            cfg = Path(td) / "preferences.json"
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = spare_tokens.main(["--config", str(cfg), "status"])
+            self.assertEqual(rc, spare_tokens.EXIT_SKIP)
+
+            buf.seek(0)
+            buf.truncate()
+            with redirect_stdout(buf):
+                rc_init = spare_tokens.main([
+                    "--config", str(cfg), "init",
+                    "--window-limit", "100", "--weekly-limit", "1000",
+                    "--weekly-reserve-pct", "20", "--window-buffer-pct", "10",
+                ])
+            self.assertEqual(rc_init, 0)
+            self.assertEqual(cfg.stat().st_mode & 0o777, 0o600)
+
+            fake_resp = _FakeHttpResponse(200, {"mode": "normal", "protocol": {"version": "0.3.12", "sha256": "a" * 64}, "pauses": []})
+            buf.seek(0)
+            buf.truncate()
+            with mock.patch.object(spare_tokens.urllib.request, "urlopen", return_value=fake_resp), redirect_stdout(buf):
+                rc_chk = spare_tokens.main([
+                    "--config", str(cfg), "check",
+                    "--minutes-left", "22", "--window-remaining", "24", "--weekly-remaining", "310",
+                    "--check-live", "--dry-run",
+                ])
+            self.assertEqual(rc_chk, spare_tokens.EXIT_RUN)
+            out = json.loads(buf.getvalue())
+            self.assertEqual(out["decision"], "RUN")
+            self.assertTrue(out["dry_run"])
+            self.assertEqual(out["shrincs_status"]["protocol_version"], "0.3.12")
+
+            paused_resp = _FakeHttpResponse(200, {"mode": "paused", "protocol": {"version": "0.3.12", "sha256": "a" * 64}})
+            buf.seek(0)
+            buf.truncate()
+            with mock.patch.object(spare_tokens.urllib.request, "urlopen", return_value=paused_resp), redirect_stdout(buf):
+                rc_p = spare_tokens.main([
+                    "--config", str(cfg), "check",
+                    "--minutes-left", "22", "--window-remaining", "24", "--weekly-remaining", "310",
+                    "--check-live",
+                ])
+            self.assertEqual(rc_p, spare_tokens.EXIT_SKIP)
+            self.assertEqual(json.loads(buf.getvalue())["reason"], "shrincs_mode_paused")
+
+
+if __name__ == "__main__":
+    unittest.main()
