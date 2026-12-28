@@ -16,7 +16,6 @@ Provide a portable Agent Skill (`skills/shrincs-spare-tokens/`) and zero-depende
 ├── LICENSE
 ├── README.md
 ├── assets/
-│   ├── demo.gif
 │   └── logo.png
 ├── preferences.example.json
 ├── skills/shrincs-spare-tokens/
