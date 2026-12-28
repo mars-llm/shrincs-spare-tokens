@@ -78,7 +78,7 @@ Full install recipes live in [skills/shrincs-spare-tokens/references/harnesses.m
 
 | Harness | Discovery Path | Notable Features |
 | --- | --- | --- |
-| **Pi** | `~/.pi/agent/skills/` or `.agents/skills/` | `--skill <path>`, `--approve`, `--no-session`, `--tools read,bash,codemode`, `--model` open-weight routing, `/mode code`, `pi mcp` |
+| **Pi** | `~/.pi/agent/skills/` or `.agents/skills/` | Interactive `pi --skill <path>` (`/mode code` + UI approval for live bash/checks); non-interactive read-only `pi --skill <path> --approve -p --no-session --tools read`; `--model` open-weight routing; `pi mcp` |
 | **Hermes** | `~/.hermes/skills/` | `hermes -z` single-shot mode, open-weight providers, fail-closed privacy gate |
 | **Antigravity (AGY)** | `.agents/skills/` or `~/.gemini/config/skills/` | Progressive disclosure, `mcp_config.json`, explicit `/schedule` sweeps |
 | **ChatGPT / Codex CLI** | `~/.codex/skills/` or ChatGPT Project | `--sandbox read-only` dry runs, IP-disclosure approval before `--check-live` |

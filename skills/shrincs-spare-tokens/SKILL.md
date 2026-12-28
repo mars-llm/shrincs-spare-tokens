@@ -38,13 +38,19 @@ Prerequisites:
 
 ## Step 1: Load Preferences (or Run the Short Interview)
 
-Check local preferences first (resolve `scripts/spare_tokens.py` relative to this `SKILL.md`, or set `SHRINCS_SPARE_TOKENS_CONFIG`):
+Pick the sanctioned path that matches your harness:
 
-```bash
-python3 scripts/spare_tokens.py status
-```
+- **Path A (Shell available — interactive Pi with `/mode code`, AGY, Codex CLI, direct CLI/cron):**
+  Check local preferences first (resolve `scripts/spare_tokens.py` relative to this `SKILL.md`, or set `SHRINCS_SPARE_TOKENS_CONFIG`):
 
-If no local config exists, ask these 4 short questions before doing any review work:
+  ```bash
+  python3 scripts/spare_tokens.py status
+  ```
+
+- **Path B (Read-only or non-interactive harness — e.g., `pi -p --tools read`, ChatGPT App, Grok, or hosts where shell calls require interactive UI approval that is not available):**
+  Do NOT fail and do NOT ask to weaken safety policies. Use the `read` tool to load `preferences.example.json` (or use limits supplied by the user) and jump straight to **Step 2, Path B**.
+
+If no local config exists in Path A, ask these 4 short questions before doing any review work:
 
 1. **Budget & unit**: What is your 5-hour limit, your weekly limit (optional), and the unit (`credits`, `usd`, `tokens`, or `pct`)?
 2. **Protected buffers**: What weekly reserve `%` and 5-hour buffer `%` stay untouched? *(Default: `20%` weekly + `10%` 5-hour.)*
@@ -68,18 +74,20 @@ python3 scripts/spare_tokens.py init \
 
 ## Step 2: Run the Deterministic Budget Gate
 
-Never do quota math in prose. Run the helper script with current live numbers (add `--format summary` for the exact 5-line output block, or keep default JSON for scripts):
+- **Path A (Shell available):** Never do quota math in prose. Run the helper script with current live numbers (add `--format summary` for the exact 5-line output block, or keep default JSON for scripts):
 
-```bash
-python3 scripts/spare_tokens.py check \
-  --minutes-left 22 \
-  --window-remaining 24 \
-  --weekly-remaining 310 \
-  --check-live \
-  --format summary
-```
+  ```bash
+  python3 scripts/spare_tokens.py check \
+    --minutes-left 22 \
+    --window-remaining 24 \
+    --weekly-remaining 310 \
+    --check-live \
+    --format summary
+  ```
 
-Omit `--check-live` when offline or when outbound HTTP requires separate user approval.
+  Omit `--check-live` when offline or when outbound HTTP requires separate user approval.
+
+- **Path B (Read-only or non-interactive harness):** Compute the exact formula below using the loaded limits (`preferences.example.json` or user-supplied values). Set `SHRINCS_STATUS: not checked` and `ACTION: dry-run`. Do NOT fail, do NOT claim a lease, and do NOT ask to disable approval/policy guards.
 
 Formula:
 

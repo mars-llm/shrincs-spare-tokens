@@ -23,7 +23,18 @@ Rolling 5-hour AI quotas discard unused credits at reset. This skill checks the 
 ```bash
 git clone https://github.com/mars-llm/shrincs-spare-tokens.git
 cd shrincs-spare-tokens
-pi --skill ./skills/shrincs-spare-tokens -p --no-session "Run a shrincs-spare-tokens dry-run check"
+
+# Interactive Pi (full shell + live --check-live)
+pi --skill ./skills/shrincs-spare-tokens
+
+# Non-interactive Pi (read-only dry-run)
+pi --skill ./skills/shrincs-spare-tokens --approve -p --no-session --tools read \
+  "Run a shrincs-spare-tokens dry-run check (22m left, 24/100 5h, 310/1000 weekly)"
+
+# Direct zero-dep CLI (cron / live status)
+python3 skills/shrincs-spare-tokens/scripts/spare_tokens.py check \
+  --minutes-left 22 --window-remaining 24 --weekly-remaining 310 \
+  --check-live --dry-run --format summary
 ```
 
 Works across **Pi**, **Hermes**, **Antigravity (AGY)**, **ChatGPT / Codex CLI**, **OpenCode**, and **Grok / Brok Bot**.

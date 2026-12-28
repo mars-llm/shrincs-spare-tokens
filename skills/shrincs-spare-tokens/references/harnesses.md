@@ -20,14 +20,20 @@ Any MCP-capable harness can mount the public read-only `shrincs.review` endpoint
 ## Pi (`pi`)
 
 - **Discovery paths:** `~/.pi/agent/skills/shrincs-spare-tokens` (global) or `.agents/skills/shrincs-spare-tokens` (workspace).
-- **Key features:** `--skill <path>` direct loading, `--approve` project trust for non-interactive runs, ephemeral `--no-session` sweeps, narrow tool allowlists (`--tools read,bash,codemode`), explicit open-weight routing (`--model <provider>/<model>`), and `pi mcp` for HTTP MCP servers.
-- **Note on shell access:** If Pi blocks shell calls in print mode, enable `/mode code` and approve the command interactively (never disable safety extensions just to pass a dry run).
+- **Key features:** `--skill <path>` direct loading, `--approve` project trust for non-interactive runs, ephemeral `--no-session` sweeps, explicit open-weight routing (`--model <provider>/<model>`), and `pi mcp` for HTTP MCP servers.
+- **Two sanctioned modes (never disable safety extensions):**
+  - **Interactive (shell + live `--check-live`):** Run `pi --skill ./skills/shrincs-spare-tokens`, switch to `/mode code`, and approve the `spare_tokens.py` command in the UI.
+  - **Non-interactive read-only dry-run:** Pass `--tools read`. The skill follows Path B (`SKILL.md`), reads `preferences.example.json` (or your supplied limits), computes the exact formula without shell execution, and prints the 5-line `DECISION` block cleanly (`SHRINCS_STATUS: not checked`).
 
 ```bash
 ln -s /path/to/shrincs-spare-tokens/skills/shrincs-spare-tokens ~/.pi/agent/skills/shrincs-spare-tokens
 
-pi --skill ./skills/shrincs-spare-tokens --approve --model <provider>/<model> -p --no-session --tools read,bash,codemode \
-  "Use shrincs-spare-tokens to run spare_tokens.py check --minutes-left 22 --window-remaining 24 --weekly-remaining 310 --dry-run --format summary. Do not claim a lease."
+# Interactive (full shell + --check-live)
+pi --skill ./skills/shrincs-spare-tokens
+
+# Non-interactive read-only dry-run (works under strict interactive-approval policies)
+pi --skill ./skills/shrincs-spare-tokens --approve --model <provider>/<model> -p --no-session --tools read \
+  "Use shrincs-spare-tokens to run a dry-run check (minutes_left=22, window_remaining=24, weekly_remaining=310). Print the 5-line DECISION block."
 ```
 
 ## Hermes (`hermes`)
