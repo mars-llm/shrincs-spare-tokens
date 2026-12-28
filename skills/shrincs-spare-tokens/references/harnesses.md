@@ -20,13 +20,13 @@ Any MCP-capable harness can mount the public read-only `shrincs.review` endpoint
 ## Pi (`pi`)
 
 - **Discovery paths:** `~/.pi/agent/skills/shrincs-spare-tokens` (global) or `.agents/skills/shrincs-spare-tokens` (workspace).
-- **Key features:** Ephemeral `--no-session` sweeps, narrow tool allowlists (`--tools read,bash`), explicit open-weight routing (`--model <provider>/<model>`), and `pi mcp` for HTTP MCP servers.
-- **Note on shell access:** In print mode, ensure Code/shell execution is permitted by your active Pi mode or extension. Do not disable safety extensions just to pass a dry run.
+- **Key features:** `--skill <path>` direct loading, `--approve` project trust for non-interactive runs, ephemeral `--no-session` sweeps, narrow tool allowlists (`--tools read,bash,codemode`), explicit open-weight routing (`--model <provider>/<model>`), and `pi mcp` for HTTP MCP servers.
+- **Note on shell access:** If Pi blocks shell calls in print mode, enable `/mode code` and approve the command interactively (never disable safety extensions just to pass a dry run).
 
 ```bash
 ln -s /path/to/shrincs-spare-tokens/skills/shrincs-spare-tokens ~/.pi/agent/skills/shrincs-spare-tokens
 
-pi --model <provider>/<model> -p --no-session --tools read,bash \
+pi --skill ./skills/shrincs-spare-tokens --approve --model <provider>/<model> -p --no-session --tools read,bash,codemode \
   "Use shrincs-spare-tokens to run spare_tokens.py check --minutes-left 22 --window-remaining 24 --weekly-remaining 310 --dry-run --format summary. Do not claim a lease."
 ```
 
