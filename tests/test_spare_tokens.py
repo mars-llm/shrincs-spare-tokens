@@ -142,6 +142,43 @@ class SpareTokensTests(unittest.TestCase):
             self.assertEqual(rc_p, spare_tokens.EXIT_SKIP)
             self.assertEqual(json.loads(buf.getvalue())["reason"], "shrincs_mode_paused")
 
+    def test_cli_summary_format_run_and_skip(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            cfg = Path(td) / "preferences.json"
+            with redirect_stdout(io.StringIO()):
+                rc_init = spare_tokens.main([
+                    "--config", str(cfg), "init",
+                    "--window-limit", "100", "--weekly-limit", "1000",
+                    "--weekly-reserve-pct", "20", "--window-buffer-pct", "10",
+                ])
+            self.assertEqual(rc_init, 0)
+
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc_run = spare_tokens.main([
+                    "--config", str(cfg), "check",
+                    "--minutes-left", "22", "--window-remaining", "24", "--weekly-remaining", "310",
+                    "--dry-run", "--format", "summary",
+                ])
+            self.assertEqual(rc_run, spare_tokens.EXIT_RUN)
+            text = buf.getvalue().strip().splitlines()
+            self.assertEqual(text[0], "DECISION: RUN")
+            self.assertEqual(text[1], "WINDOW: 22m left (trigger <= 30m)")
+            self.assertEqual(text[2], "SURPLUS: spendable=14 credits (5h_usable=14, weekly_usable=110, protected_buffers_untouched=true)")
+            self.assertEqual(text[3], "SHRINCS_STATUS: not checked")
+            self.assertEqual(text[4], "ACTION: dry-run")
+
+            buf.seek(0)
+            buf.truncate()
+            with redirect_stdout(buf):
+                rc_skip = spare_tokens.main([
+                    "--config", str(cfg), "check",
+                    "--minutes-left", "22", "--window-remaining", "24", "--weekly-remaining", "195",
+                    "--dry-run", "--format", "summary",
+                ])
+            self.assertEqual(rc_skip, spare_tokens.EXIT_SKIP)
+            self.assertTrue(buf.getvalue().startswith("DECISION: SKIP (weekly_reserve_protected)\n"))
+
 
 if __name__ == "__main__":
     unittest.main()

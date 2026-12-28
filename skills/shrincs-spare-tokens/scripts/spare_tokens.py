@@ -236,6 +236,46 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def _fmt_num(val: float | None) -> str:
+    if val is None:
+        return "n/a"
+    rounded = round(float(val), 4)
+    return str(int(rounded)) if rounded.is_integer() else f"{rounded:g}"
+
+
+def format_summary(result: dict[str, Any], *, pinned_protocol: str = "0.3.12") -> str:
+    """Render a compact 5-line DECISION block for humans and smaller models."""
+    decision = str(result.get("decision") or "SKIP")
+    reason = str(result.get("reason") or "")
+    dec_line = decision if decision == "RUN" else f"{decision} ({reason})"
+    win_line = f"{_fmt_num(result.get('minutes_left'))}m left (trigger <= {result.get('trigger_minutes')}m)"
+    surplus_line = (
+        f"spendable={_fmt_num(result.get('spendable'))} {result.get('unit', 'credits')} "
+        f"(5h_usable={_fmt_num(result.get('usable_5h'))}, "
+        f"weekly_usable={_fmt_num(result.get('usable_weekly'))}, "
+        f"protected_buffers_untouched={str(bool(result.get('protected_buffers_untouched', True))).lower()})"
+    )
+    live = result.get("shrincs_status")
+    if isinstance(live, dict):
+        proto_live = live.get("protocol_version") or "unknown"
+        status_line = f"mode={live.get('mode', 'unknown')} protocol={proto_live}/{pinned_protocol or 'none'}"
+    else:
+        status_line = "not checked"
+    if result.get("dry_run"):
+        action_line = "dry-run"
+    elif decision == "RUN":
+        action_line = f"ready ({result.get('task_strategy', 'reviews_first')}, max {result.get('max_tasks_per_window', 1)})"
+    else:
+        action_line = "skipped"
+    return "\n".join([
+        f"DECISION: {dec_line}",
+        f"WINDOW: {win_line}",
+        f"SURPLUS: {surplus_line}",
+        f"SHRINCS_STATUS: {status_line}",
+        f"ACTION: {action_line}",
+    ])
+
+
 def cmd_check(args: argparse.Namespace) -> int:
     path = config_path(args.config)
     if not path.is_file():
@@ -261,7 +301,10 @@ def cmd_check(args: argparse.Namespace) -> int:
         elif pinned and live.get("protocol_version") and live.get("protocol_version") != pinned:
             result["protocol_warning"] = f"live={live['protocol_version']} pinned={pinned}"
     result["dry_run"] = bool(args.dry_run or prefs["dry_run_default"])
-    print(json.dumps(result, indent=2))
+    if args.format == "summary":
+        print(format_summary(result, pinned_protocol=prefs["pinned_protocol_version"]))
+    else:
+        print(json.dumps(result, indent=2))
     return EXIT_RUN if result["decision"] == "RUN" else EXIT_SKIP
 
 
@@ -298,6 +341,7 @@ def build_parser() -> argparse.ArgumentParser:
     pc.add_argument("--check-live", action="store_true")
     pc.add_argument("--status-url", default=DEFAULT_STATUS_URL)
     pc.add_argument("--dry-run", action="store_true")
+    pc.add_argument("--format", choices=("json", "summary"), default="json")
     pc.set_defaults(func=cmd_check)
     return p
 

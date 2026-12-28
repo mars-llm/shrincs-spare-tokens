@@ -14,7 +14,7 @@ Provide a portable Agent Skill (`skills/shrincs-spare-tokens/`) and a zero-depen
 ├── LICENSE
 ├── README.md
 ├── assets/
-│   └── logo.svg
+│   └── logo.png
 ├── preferences.example.json
 ├── skills/shrincs-spare-tokens/
 │   ├── SKILL.md
@@ -29,12 +29,13 @@ Provide a portable Agent Skill (`skills/shrincs-spare-tokens/`) and a zero-depen
 
 ## Architecture and Data Flow
 
-1. A host harness loads `skills/shrincs-spare-tokens/SKILL.md` (and references only when needed).
+1. A host harness loads `skills/shrincs-spare-tokens/SKILL.md` (and `references/` only when needed).
 2. `spare_tokens.py status` checks the local non-secret config (`~/.config/shrincs-spare-tokens/preferences.json`, mode `0600`).
 3. On first run, the harness interviews the user (4 questions) and writes preferences via `spare_tokens.py init`.
 4. `spare_tokens.py check` evaluates `minutes_left <= trigger_minutes`, `usable_5h`, `usable_weekly`, and `spendable = min(usable_5h, usable_weekly)`.
 5. When `--check-live` is passed, `spare_tokens.py` performs one read-only GET request to `https://shrincs.review/api/v1/status` and stops with `SKIP` if HTTP status is not `200` or `mode != "normal"`.
-6. When `dry_run` is active (default), the workflow stops after printing the compact `DECISION` block and claims zero leases.
+6. Use `--format summary` for the exact 5-line `DECISION` block (default `--format json`).
+7. When `dry_run` is active (default), stop after reporting the result and claim zero leases.
 
 ## Environment Variables
 
@@ -54,6 +55,7 @@ Provide a portable Agent Skill (`skills/shrincs-spare-tokens/`) and a zero-depen
 python3 -W error::ResourceWarning -m unittest discover -s tests -v
 python3 skills/shrincs-spare-tokens/scripts/spare_tokens.py --help
 python3 skills/shrincs-spare-tokens/scripts/spare_tokens.py check --minutes-left 22 --window-remaining 24 --weekly-remaining 310 --dry-run
+python3 skills/shrincs-spare-tokens/scripts/spare_tokens.py check --minutes-left 22 --window-remaining 24 --weekly-remaining 310 --dry-run --format summary
 ```
 
 ## Conventions

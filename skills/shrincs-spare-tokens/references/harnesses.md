@@ -1,73 +1,10 @@
-# Harness Setup & Invocation Guide
+# Harness Setup & Feature Guide
 
-`shrincs-spare-tokens` follows the portable Agent Skills layout (`SKILL.md` + `scripts/` + `references/`).
-It targets tools that support open-weight models, local configs, and MCP cleanly. It does not require Claude.
+`shrincs-spare-tokens` uses the plain Agent Skills layout (`SKILL.md` + `scripts/` + `references/`) and zero-dependency Python. It works well with open-weight models (DeepSeek, Qwen, Llama, GLM) and does not require Claude.
 
-## Pi (`pi`)
+## Shared Read-Only MCP Server
 
-Copy or symlink the skill folder into your Pi skills directory (or workspace `.agents/skills/`):
-
-```bash
-ln -s /path/to/shrincs-spare-tokens/skills/shrincs-spare-tokens ~/.pi/agent/skills/shrincs-spare-tokens
-```
-
-Dry-run invocation:
-
-```bash
-pi -p --no-session "Use the shrincs-spare-tokens skill to run a read-only dry-run check with 22 minutes left, 24 credits remaining in the 5h window, and 310 weekly credits remaining. Do not claim a lease."
-```
-
-Works with open-weight models (DeepSeek, Qwen, Llama, GLM) via any OpenAI-compatible provider or local server.
-
-## Hermes (`hermes`)
-
-Link the skill folder into your Hermes skills directory, or pass `SKILL.md` directly:
-
-```bash
-ln -s /path/to/shrincs-spare-tokens/skills/shrincs-spare-tokens ~/.hermes/skills/shrincs-spare-tokens
-```
-
-Dry-run invocation:
-
-```bash
-hermes -z "Read skills/shrincs-spare-tokens/SKILL.md and run the budget gate in dry-run mode (minutes_left=22, window_remaining=24, weekly_remaining=310) with --check-live. Do not claim a lease."
-```
-
-## Antigravity (`agy` / AGY App)
-
-Workspace install (recommended for repo-scoped runs):
-
-```bash
-ln -s /path/to/shrincs-spare-tokens/skills/shrincs-spare-tokens .agents/skills/shrincs-spare-tokens
-```
-
-Global install:
-
-```bash
-ln -s /path/to/shrincs-spare-tokens/skills/shrincs-spare-tokens ~/.gemini/config/skills/shrincs-spare-tokens
-```
-
-Trigger with a prompt such as: *"Run shrincs-spare-tokens in dry-run mode with 22 min left, 24 credits left in 5h, 310 weekly credits left."*
-
-## ChatGPT App / Codex CLI (`codex`)
-
-In Codex CLI (workspace or global skills directory):
-
-```bash
-ln -s /path/to/shrincs-spare-tokens/skills/shrincs-spare-tokens ~/.codex/skills/shrincs-spare-tokens
-codex exec "Follow skills/shrincs-spare-tokens/SKILL.md in dry-run mode (minutes_left=22, window_remaining=24, weekly_remaining=310) with --check-live. Do not claim a lease."
-```
-
-In the ChatGPT desktop/web app (without local shell access):
-1. Paste `skills/shrincs-spare-tokens/SKILL.md` and `references/protocol-cheatsheet.md` into a Project.
-2. Provide your current 5h/weekly remaining values when asking for a T-30min check.
-3. Ask for the structured `DECISION` block before starting any review.
-
-## Grok / Brok Bot / OpenCode / Other Tools
-
-- **OpenCode / Agents using `.agents/skills/`:** Drop or symlink `skills/shrincs-spare-tokens` into `.agents/skills/`.
-- **Grok / Brok Bot / Custom Chatbots:** Load `SKILL.md` as system/project instructions. If the bot cannot execute Python, ask it to show the exact `spare_tokens.py` formula and enforce `RUN`/`SKIP` conservatively.
-- **Any MCP-capable client:** Add the public read-only [shrincs.review](https://shrincs.review) MCP server:
+Any MCP-capable harness can mount the public read-only `shrincs.review` endpoint (zero credentials required):
 
 ```json
 {
@@ -79,3 +16,68 @@ In the ChatGPT desktop/web app (without local shell access):
   }
 }
 ```
+
+## Pi (`pi`)
+
+- **Discovery paths:** `~/.pi/agent/skills/shrincs-spare-tokens` (global) or `.agents/skills/shrincs-spare-tokens` (workspace).
+- **Key features:** Ephemeral `--no-session` sweeps, narrow tool allowlists (`--tools read,bash`), explicit open-weight routing (`--model <provider>/<model>`), and `pi mcp` for HTTP MCP servers.
+- **Note on shell access:** In print mode, ensure Code/shell execution is permitted by your active Pi mode or extension. Do not disable safety extensions just to pass a dry run.
+
+```bash
+ln -s /path/to/shrincs-spare-tokens/skills/shrincs-spare-tokens ~/.pi/agent/skills/shrincs-spare-tokens
+
+pi --model <provider>/<model> -p --no-session --tools read,bash \
+  "Use shrincs-spare-tokens to run spare_tokens.py check --minutes-left 22 --window-remaining 24 --weekly-remaining 310 --dry-run --format summary. Do not claim a lease."
+```
+
+## Hermes (`hermes`)
+
+- **Discovery path:** `~/.hermes/skills/shrincs-spare-tokens`.
+- **Key features:** Single-shot `hermes -z` mode, multi-provider open-weight routing, and runtime tool/privacy gates.
+- **Note on privacy gates:** If Hermes blocks tool calls because its privacy-gate service is down, let it fail closed and restore the service. Never bypass it.
+
+```bash
+ln -s /path/to/shrincs-spare-tokens/skills/shrincs-spare-tokens ~/.hermes/skills/shrincs-spare-tokens
+
+hermes -z "Read skills/shrincs-spare-tokens/SKILL.md and run spare_tokens.py check --minutes-left 22 --window-remaining 24 --weekly-remaining 310 --dry-run --format summary. Do not claim a lease."
+```
+
+## Antigravity (`agy` / AGY App)
+
+- **Discovery paths:** `.agents/skills/shrincs-spare-tokens` (workspace, highest priority) or `~/.gemini/config/skills/shrincs-spare-tokens` (global).
+- **Key features:** Progressive disclosure (only frontmatter `name` + `description` load until invoked), `mcp_config.json` for `shrincs.review` MCP, and explicit `/schedule` or Automations for user-approved T-30min checks.
+
+```bash
+ln -s /path/to/shrincs-spare-tokens/skills/shrincs-spare-tokens .agents/skills/shrincs-spare-tokens
+# or global:
+ln -s /path/to/shrincs-spare-tokens/skills/shrincs-spare-tokens ~/.gemini/config/skills/shrincs-spare-tokens
+```
+
+Invoke with: *"Run shrincs-spare-tokens in dry-run mode with 22 min left, 24 credits left in 5h, and 310 weekly credits left."*
+
+## ChatGPT App / Codex CLI (`codex`)
+
+- **Discovery paths (Codex CLI):** `~/.codex/skills/shrincs-spare-tokens` (global) or `.agents/skills/shrincs-spare-tokens` (workspace).
+- **Key features:** `--sandbox read-only` for safe dry-run checks, `--sandbox workspace-write` when cloning a fork into a temp workspace, and approval prompts before outbound HTTP calls (`--check-live` exposes your client IP to `shrincs.review`).
+
+```bash
+ln -s /path/to/shrincs-spare-tokens/skills/shrincs-spare-tokens ~/.codex/skills/shrincs-spare-tokens
+
+codex exec --sandbox read-only \
+  "Read skills/shrincs-spare-tokens/SKILL.md and run python3 skills/shrincs-spare-tokens/scripts/spare_tokens.py check --minutes-left 22 --window-remaining 24 --weekly-remaining 310 --dry-run --format summary. Do not claim a lease."
+```
+
+In the **ChatGPT desktop/web app** (without local shell access):
+1. Add `skills/shrincs-spare-tokens/SKILL.md` and `references/protocol-cheatsheet.md` to a Project.
+2. Give your current 5-hour and weekly remaining numbers when requesting a T-30min check.
+3. Require the 5-line `DECISION` block before starting any review.
+
+## OpenCode
+
+- **Discovery path:** `.agents/skills/shrincs-spare-tokens` (workspace) or global skills folder.
+- **Key features:** OpenAI-compatible local/open-weight model endpoints and HTTP MCP integration pointing to `https://shrincs.review/api/v1/mcp`.
+
+## Grok / Brok Bot / Custom Chatbots
+
+- Load `SKILL.md` (and `references/protocol-cheatsheet.md` if context allows) as system or project instructions.
+- If the bot cannot run Python, ask it to show the exact `usable_5h`, `usable_weekly`, and `spendable` arithmetic and default to `SKIP` when any input is missing.
