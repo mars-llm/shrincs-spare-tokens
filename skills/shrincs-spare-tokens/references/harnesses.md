@@ -39,13 +39,14 @@ pi --skill ./skills/shrincs-spare-tokens --approve --model <provider>/<model> -p
 ## Hermes (`hermes`)
 
 - **Discovery path:** `~/.hermes/skills/shrincs-spare-tokens`.
-- **Key features:** Single-shot `hermes -z` mode, multi-provider open-weight routing, and runtime tool/privacy gates.
-- **Note on privacy gates:** If Hermes blocks tool calls because its privacy-gate service is down, let it fail closed and restore the service. Never bypass it.
+- **Key features:** Native skill preloading (`hermes chat -s shrincs-spare-tokens --in . -Q --oneshot`), multi-provider open-weight routing, and runtime privacy-gate enforcement.
+- **Note on privacy gates:** If Hermes blocks tool calls via its privacy gate, let it fail closed and fix the gate hook cleanly. Never bypass it.
 
 ```bash
 ln -s /path/to/shrincs-spare-tokens/skills/shrincs-spare-tokens ~/.hermes/skills/shrincs-spare-tokens
 
-hermes -z "Read skills/shrincs-spare-tokens/SKILL.md and run spare_tokens.py check --minutes-left 22 --window-remaining 24 --weekly-remaining 310 --dry-run --format summary. Do not claim a lease."
+hermes chat -s shrincs-spare-tokens --in . -Q --oneshot \
+  -q "Run a dry-run check (minutes_left=22, window_remaining=24, weekly_remaining=310). Print the 5-line DECISION block. Do not claim a lease."
 ```
 
 ## Antigravity (`agy` / AGY App)
